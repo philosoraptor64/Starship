@@ -265,7 +265,9 @@ if(APPLE)
         "${CMAKE_CURRENT_SOURCE_DIR}/src/sys/*.c")
     list(APPEND SF_SNAPSHOT_FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/1FA60.c")
     set_source_files_properties(${SF_SNAPSHOT_FILES} PROPERTIES COMPILE_OPTIONS
-        "-include;${CMAKE_CURRENT_SOURCE_DIR}/src/port/SnapshotSection.h;-DSF_SNAPSHOT_FORCE;-fno-common")
+        "-include;${CMAKE_CURRENT_SOURCE_DIR}/src/port/SnapshotSection.h;-DSF_SNAPSHOT_FORCE;-fno-common;-ftrivial-auto-var-init=zero")
+    # (zeroed locals: struct padding copied from the stack held per-device bytes that looked like addresses; a
+    # resync's address translation moved them. Perfect Dark's sound events broke that way: 2026-11-28)
 endif()
 
 option(STARSHIP_STRICT_FP "Deterministic floating point (needed for netplay)" ON)

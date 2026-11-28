@@ -210,6 +210,8 @@ static int ResyncSpans(n64net_reloc_span* s) {
          * fixed address on every device: pointers into it mean the same there. */
         if (sRelocReady > 0) {
             n64net_reloc_add(&sReloc, (const void*) (uintptr_t) 0x110000000ULL, (size_t) (576ULL << 20));
+            /* pointers 2, 4 or 6 bytes into a word (packed structs) are found too and listed after the spans */
+            sReloc.align4 = 2;
         }
     }
     s[0].base = sData.base;
@@ -224,7 +226,7 @@ static int ResyncSpans(n64net_reloc_span* s) {
 
 size_t Snapshot_ResyncSize(void) {
     n64net_reloc_span s[3];
-    return ResyncSpans(s) ? n64net_reloc_state_size(s, 3) : 0;
+    return ResyncSpans(s) ? n64net_reloc_state_size_r(&sReloc, s, 3) : 0;
 }
 
 void Snapshot_ResyncSave(unsigned char* out) {
@@ -235,15 +237,15 @@ void Snapshot_ResyncSave(unsigned char* out) {
     n64net_reloc_scan(&sReloc);
     n64net_reloc_save(&sReloc, s, 3, out, &st);
     fprintf(stderr, "Snapshot: resync state %zu KB: %llu words in the game's image, %llu elsewhere in memory, "
-            "%llu escaped, %.1f ms\n", (s[0].used + s[1].used + s[2].used) / 1024,
+            "%llu escaped, %llu split, %.1f ms\n", (s[0].used + s[1].used + s[2].used) / 1024,
             (unsigned long long) st.region_ptrs, (unsigned long long) st.foreign, (unsigned long long) st.escaped,
-            NowMs() - t0);
+            (unsigned long long) st.split, NowMs() - t0);
     if (getenv("SF64_NET_RELOC_DUMP")) { /* test: <dir>/sf-resync-<pid>.bin, to compare two devices' states */
         char path[1024];
         FILE* f;
         snprintf(path, sizeof(path), "%s/sf-resync-%d.bin", getenv("SF64_NET_RELOC_DUMP"), (int) getpid());
         if ((f = fopen(path, "wb"))) {
-            fwrite(out, 1, n64net_reloc_state_size(s, 3), f);
+            fwrite(out, 1, n64net_reloc_state_size_r(&sReloc, s, 3), f);
             fclose(f);
             fprintf(stderr, "Snapshot: resync state written to %s\n", path);
         }
@@ -256,7 +258,11 @@ int Snapshot_ResyncLoad(const unsigned char* in) {
     int ok;
     if (!ResyncSpans(s)) return 0;
     n64net_reloc_scan(&sReloc);
-    ok = n64net_reloc_load(&sReloc, s, 3, in, NULL, &st);
+    {
+        double t0 = NowMs();
+        ok = n64net_reloc_load(&sReloc, s, 3, in, NULL, &st);
+        fprintf(stderr, "Snapshot: resync load took %.1f ms\n", NowMs() - t0);
+    }
     fprintf(stderr, "Snapshot: resync load %s: %llu words kept, %llu translated, %llu own pointers, %llu matched, "
             "%llu guessed\n", ok ? "done" : "REFUSED (another build?)", (unsigned long long) st.same,
             (unsigned long long) st.translated, (unsigned long long) st.own_pointer, (unsigned long long) st.matched,
