@@ -98,6 +98,9 @@ static int sResyncOn = 0, sResyncFailed = 0, sResyncLoaded = 0;
 static uint32_t sResyncsDone = 0;
 static void CbResyncSave(void* user, uint8_t* out);
 static void CbResyncLoad(void* user, const uint8_t* in);
+/* live resync (no hold) while the rollback window is open; SF64_NET_RESYNC_HOLD=1: always hold */
+static int sResyncLive = 0;
+static void CbResyncCapture(void* user);
 static unsigned sRollbackWindow = 8;
 static int sRollbackFrom = 30; /* ticks of rollback-safe state before the window opens */
 static int sWindowOpen = 0;
@@ -630,6 +633,7 @@ static void CreateNet(void) {
     if (sNet && !EnvStr("SF64_NET_NO_RESYNC") && Snapshot_ResyncSize()) {
         sResyncOn = 1;
         n64net_resync_enable(sNet, sIsHost, (uint32_t) Snapshot_ResyncSize(), CbResyncSave, CbResyncLoad, NULL);
+        sResyncLive = !EnvStr("SF64_NET_RESYNC_HOLD");
     }
 }
 
@@ -1417,6 +1421,7 @@ void SfNet_RollbackPoint(void) {
         sWindowOpen = 1;
     }
 
+    if (sResyncOn) n64net_resync_set_live(sNet, sResyncLive && sWindowOpen && !closing ? CbResyncCapture : NULL);
     memset(&cb, 0, sizeof(cb));
     cb.save = CbSave;
     cb.load = CbLoad;
@@ -1464,6 +1469,13 @@ static void CbResyncSave(void* user, uint8_t* out) {
 static void CbResyncLoad(void* user, const uint8_t* in) {
     (void) user;
     sResyncLoaded = Snapshot_ResyncLoad(in);
+    /* the state is of this tick now (live: the hold tick, the driver replays from there) */
+    ReplayCheck_SetTick((int) n64net_rollback_callback_tick(sNet));
+}
+
+static void CbResyncCapture(void* user) {
+    (void) user;
+    Snapshot_ResyncCapture();
 }
 
 /* After a tick (the state = before tick `tick`): every machine holds at the host's tick while the host's state

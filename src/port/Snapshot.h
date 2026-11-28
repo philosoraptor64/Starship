@@ -22,6 +22,8 @@ double Snapshot_LastLoadMs(void);
 size_t Snapshot_ResyncSize(void);
 void Snapshot_ResyncSave(unsigned char* out);
 int Snapshot_ResyncLoad(const unsigned char* in);
+/* live resync: copy the state now (the hold tick); Snapshot_ResyncSave then encodes the copy (any thread) */
+void Snapshot_ResyncCapture(void);
 /* number of differing ranges between two slots; a short report */
 int Snapshot_Compare(int a, int b, char* report, size_t len);
 #ifdef __cplusplus
