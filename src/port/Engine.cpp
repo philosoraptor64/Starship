@@ -944,8 +944,19 @@ extern "C" void GameEngine_Free(void* ptr) {
 /* i64 (i64_module.cpp): the audio thread loads a sequence and its sound bank synchronously when music first starts,
  * and the game thread waits for it (an ~50-110 ms hitch half a second into a run). Load all audio (~10 MB) on LUS's
  * worker threads at the start of a run instead. */
+/* the preload's result: a stop must wait for it, or LUS's loader threads use the engine after it's gone (a stop
+ * during the first second of a run crashed on the way out, sending no goodbye) */
+static std::shared_future<std::shared_ptr<std::vector<std::shared_ptr<Ship::IResource>>>> sAudioPreload;
+
 extern "C" void GameEngine_PreloadAudio(void) {
     if (auto rm = Ship::Context::GetInstance()->GetResourceManager()) {
-        rm->LoadResourcesAsync("ast_audio/*");
+        sAudioPreload = rm->LoadResourcesAsync("ast_audio/*");
     }
+}
+
+extern "C" void GameEngine_WaitPreloads(void) {
+    if (sAudioPreload.valid()) {
+        sAudioPreload.wait();
+    }
+    sAudioPreload = {};
 }

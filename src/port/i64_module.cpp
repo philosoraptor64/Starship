@@ -47,6 +47,7 @@ extern "C" {
 #include "port/SfNet.h"
 void Port_RunBegin(void);
 extern "C" void GameEngine_PreloadAudio(void); /* Engine.cpp */
+extern "C" void GameEngine_WaitPreloads(void); /* Engine.cpp */
 int Port_RunFrame(void);
 void Port_RunEnd(int fullShutdown);
 void LUS_SetExternalWindow(void* sdlWindow, void** rendererCache);
@@ -220,7 +221,15 @@ bool BeginGame(void) {
         x.dropout_menu = sDropoutMenu;
         x.joining = sJoining;
         if (sHost->log != nullptr) {
-            sHost->log("sf64: online as player %d (session data %zu bytes)", sPlayer + 1, sBlob.size());
+            /* the real player numbers (sPlayer is only SfNet's host/guest flag: 0 = the session's host) */
+            char players[16] = "";
+            size_t n = 0;
+            const unsigned mask = sLocalMask != 0 ? sLocalMask : 1u << sPlayer;   /* 0: two players, one each */
+            for (int p = 0; p < 4; p++) {
+                if ((mask & (1u << p)) && n + 3 < sizeof(players)) n += snprintf(players + n, sizeof(players) - n, "%s%d", n ? "," : "", p + 1);
+            }
+            sHost->log("sf64: online as the %s, player%s %s (session data %zu bytes)", sPlayer == 0 ? "host" : "guest",
+                       strchr(players, ',') ? "s" : "", players, sBlob.size());
         }
         if (SfNet_InitExternal(&x) != 0) {
             return false;
@@ -697,6 +706,7 @@ extern "C" N64_GAME_EXPORT void n64_game_stop(void) {
         return;
     }
     if (sPhase == kPhaseGame) {
+        GameEngine_WaitPreloads();   /* LUS's loaders must be done before the engine goes */
         Port_RunEnd(1);
     }
     sPhase = kPhaseNone;
